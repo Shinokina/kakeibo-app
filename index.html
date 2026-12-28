@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="家計簿">
+  <meta name="description" content="スマホでかんたんに記録・集計できるシンプルな家計簿アプリ">
+  <title>シンプル家計簿</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230d9488'/%3E%3Crect x='96' y='112' width='320' height='288' rx='36' fill='%23ffffff'/%3E%3Crect x='96' y='112' width='320' height='76' rx='36' fill='%23ccfbf1'/%3E%3Crect x='96' y='152' width='320' height='36' fill='%23ccfbf1'/%3E%3Ctext x='256' y='344' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='152' fill='%230d9488'%3E%C2%A5%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <h1 class="app-title" id="headerTitle">シンプル家計簿</h1>
+        <button type="button" class="header-action-btn" id="quickAddBtn" aria-label="支出を記録">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>記録</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Views -->
+    <main class="app-main">
+      <!-- View 1: Summary & Transactions -->
+      <section class="view active" id="view-summary" aria-label="集計と明細">
+        <!-- Month Switcher -->
+        <div class="month-bar card">
+          <button type="button" class="icon-btn" id="prevMonthBtn" aria-label="前の月">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+          </button>
+          <div class="month-center">
+            <span class="month-label" id="currentMonthLabel">2026年12月</span>
+            <button type="button" class="today-pill hidden" id="backToCurrentMonthBtn">今月へ</button>
+          </div>
+          <button type="button" class="icon-btn" id="nextMonthBtn" aria-label="次の月">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Monthly Total & Chart Card -->
+        <div class="card summary-card">
+          <div class="summary-top">
+            <div class="summary-total-block">
+              <span class="summary-caption" id="summaryCaption">今月の支出合計</span>
+              <div class="summary-total-amount" id="monthlyTotalAmount">¥0</div>
+              <span class="summary-count" id="monthlyExpenseCount">0件の明細</span>
+            </div>
+            <div class="donut-wrap" aria-hidden="true">
+              <svg class="donut-svg" id="categoryDonutSvg" viewBox="0 0 120 120"></svg>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="section-head">
+            <h2 class="section-title">費用項目ごとの内訳</h2>
+            <span class="section-hint">タップで絞り込み</span>
+          </div>
+
+          <div class="category-breakdown-list" id="categoryBreakdownList"></div>
+        </div>
+
+        <!-- Transactions List Card -->
+        <div class="card transactions-card">
+          <div class="section-head">
+            <h2 class="section-title">明細一覧</h2>
+            <span class="section-count" id="filteredCountLabel">0件</span>
+          </div>
+
+          <!-- Active Category Filter Chip -->
+          <div class="filter-banner hidden" id="activeFilterBanner">
+            <span class="filter-banner-text">
+              絞り込み中：<strong id="activeFilterName"></strong>
+            </span>
+            <button type="button" class="filter-clear-btn" id="clearFilterBtn">解除</button>
+          </div>
+
+          <div class="transactions-list" id="transactionsList"></div>
+        </div>
+      </section>
+
+      <!-- View 2: Add Expense -->
+      <section class="view" id="view-input" aria-label="支出を入力">
+        <form class="card expense-form" id="expenseForm" autocomplete="off" novalidate>
+          <div class="form-group amount-group">
+            <label class="form-label" for="inputAmount">金額 <span class="required">*</span></label>
+            <div class="amount-input-wrap">
+              <span class="currency-prefix">¥</span>
+              <input
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                id="inputAmount"
+                class="amount-input"
+                placeholder="0"
+                required
+              >
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputDate">日付 <span class="required">*</span></label>
+            <input type="date" id="inputDate" class="text-input" required>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">費用項目 <span class="required">*</span></span>
+            <div class="category-chip-grid" id="inputCategoryChips" role="radiogroup" aria-label="費用項目"></div>
+            <input type="hidden" id="inputCategory" required>
+          </div>
+
+          <div class="form-group suggest-group">
+            <label class="form-label" for="inputStore">店名</label>
+            <div class="input-with-clear">
+              <input
+                type="text"
+                id="inputStore"
+                class="text-input"
+                placeholder="例：スーパー、コンビニ"
+                maxlength="60"
+              >
+              <button type="button" class="input-clear-btn hidden" id="clearInputStoreBtn" aria-label="店名をクリア">×</button>
+            </div>
+            <div class="suggest-dropdown hidden" id="inputStoreSuggestions" role="listbox" aria-label="店名候補"></div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="inputMemo">備考</label>
+            <input
+              type="text"
+              id="inputMemo"
+              class="text-input"
+              placeholder="メモ（任意）"
+              maxlength="120"
+            >
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block btn-lg">支出を保存する</button>
+        </form>
+      </section>
+
+      <!-- View 3: Settings -->
+      <section class="view" id="view-settings" aria-label="設定">
+        <!-- Categories Management -->
+        <div class="card settings-card">
+          <div class="section-head">
+            <h2 class="section-title">費用項目の管理</h2>
+            <span class="section-count" id="settingsCategoryCount">0件</span>
+          </div>
+          <p class="settings-desc">項目の追加・削除ができます。削除しても過去の明細データは残ります。</p>
+
+          <form class="add-category-form" id="addCategoryForm" autocomplete="off">
+            <div class="add-category-row">
+              <input
+                type="text"
+                id="newCategoryName"
+                class="text-input"
+                placeholder="新しい費用項目名"
+                maxlength="24"
+                required
+              >
+              <button type="submit" class="btn btn-primary">追加</button>
+            </div>
+            <div class="color-swatch-row" id="newCategoryColorSwatches" role="radiogroup" aria-label="項目の色"></div>
+          </form>
+
+          <ul class="manage-list" id="settingsCategoryList"></ul>
+        </div>
+
+        <!-- Stores Management -->
+        <div class="card settings-card">
+          <div class="section-head">
+            <h2 class="section-title">登録済みの店名</h2>
+            <span class="section-count" id="settingsStoreCount">0件</span>
+          </div>
+          <p class="settings-desc">入力した店名は自動で登録され、次回から候補表示されます。不要な候補は削除できます。</p>
+          <div class="store-tag-list" id="settingsStoreList"></div>
+        </div>
+
+        <!-- Backup & Restore -->
+        <div class="card settings-card">
+          <div class="section-head">
+            <h2 class="section-title">バックアップ・書き出し</h2>
+          </div>
+          <p class="settings-desc">記録したデータはブラウザに自動保存されます。定期的なバックアップをおすすめします。</p>
+          <div class="backup-actions">
+            <button type="button" class="btn btn-outline btn-block" id="exportCsvBtn">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>CSV形式でエクスポート</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-block" id="exportJsonBtn">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>JSON形式でバックアップ</span>
+            </button>
+            <label class="btn btn-subtle btn-block file-btn-label" for="importJsonInput">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>JSONバックアップから復元</span>
+              <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
+            </label>
+          </div>
+          <div class="storage-meta" id="storageMetaInfo"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="メインメニュー">
+      <button type="button" class="nav-item active" data-view="summary" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path>
+          <path d="M22 12A10 10 0 0 0 12 2v10z"></path>
+        </svg>
+        <span>集計・明細</span>
+      </button>
+      <button type="button" class="nav-item" data-view="input">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <line x1="12" y1="8" x2="12" y2="16"></line>
+          <line x1="8" y1="12" x2="16" y2="12"></line>
+        </svg>
+        <span>入力</span>
+      </button>
+      <button type="button" class="nav-item" data-view="settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Edit Expense Modal (Bottom Sheet on Mobile) -->
+  <div class="modal-overlay hidden" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="editModalTitle">明細を編集</h2>
+        <button type="button" class="icon-btn" id="closeEditModalBtn" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form class="modal-body" id="editExpenseForm" autocomplete="off" novalidate>
+        <input type="hidden" id="editId">
+
+        <div class="form-group amount-group compact">
+          <label class="form-label" for="editAmount">金額 <span class="required">*</span></label>
+          <div class="amount-input-wrap">
+            <span class="currency-prefix">¥</span>
+            <input
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              id="editAmount"
+              class="amount-input"
+              placeholder="0"
+              required
+            >
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="editDate">日付 <span class="required">*</span></label>
+          <input type="date" id="editDate" class="text-input" required>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">費用項目 <span class="required">*</span></span>
+          <div class="category-chip-grid" id="editCategoryChips" role="radiogroup" aria-label="費用項目"></div>
+          <input type="hidden" id="editCategory" required>
+        </div>
+
+        <div class="form-group suggest-group">
+          <label class="form-label" for="editStore">店名</label>
+          <div class="input-with-clear">
+            <input
+              type="text"
+              id="editStore"
+              class="text-input"
+              placeholder="例：スーパー、コンビニ"
+              maxlength="60"
+            >
+            <button type="button" class="input-clear-btn hidden" id="clearEditStoreBtn" aria-label="店名をクリア">×</button>
+          </div>
+          <div class="suggest-dropdown hidden" id="editStoreSuggestions" role="listbox" aria-label="店名候補"></div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="editMemo">備考</label>
+          <input
+            type="text"
+            id="editMemo"
+            class="text-input"
+            placeholder="メモ（任意）"
+            maxlength="120"
+          >
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-outline" id="deleteExpenseBtn">削除</button>
+          <button type="submit" class="btn btn-primary flex-1">更新する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Dialog Modal -->
+  <div class="modal-overlay hidden" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <div class="confirm-box">
+      <h3 class="confirm-title" id="confirmTitle">確認</h3>
+      <p class="confirm-message" id="confirmMessage"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-subtle flex-1" id="confirmCancelBtn">キャンセル</button>
+        <button type="button" class="btn btn-danger flex-1" id="confirmOkBtn">削除する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
