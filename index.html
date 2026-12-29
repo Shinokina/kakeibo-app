@@ -112,6 +112,26 @@
                 placeholder="0"
                 required
               >
+              <button
+                type="button"
+                class="calc-trigger-btn"
+                id="openInputCalcBtn"
+                aria-label="電卓を開く"
+                title="電卓で計算"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="2" width="16" height="20" rx="2.5"></rect>
+                  <line x1="8" y1="6" x2="16" y2="6"></line>
+                  <line x1="8" y1="10" x2="8.01" y2="10"></line>
+                  <line x1="12" y1="10" x2="12.01" y2="10"></line>
+                  <line x1="16" y1="10" x2="16.01" y2="10"></line>
+                  <line x1="8" y1="14" x2="8.01" y2="14"></line>
+                  <line x1="12" y1="14" x2="12.01" y2="14"></line>
+                  <line x1="16" y1="14" x2="16.01" y2="14"></line>
+                  <line x1="8" y1="18" x2="8.01" y2="18"></line>
+                  <line x1="12" y1="18" x2="16" y2="18"></line>
+                </svg>
+              </button>
             </div>
           </div>
 
@@ -288,6 +308,26 @@
               placeholder="0"
               required
             >
+            <button
+              type="button"
+              class="calc-trigger-btn"
+              id="openEditCalcBtn"
+              aria-label="電卓を開く"
+              title="電卓で計算"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="2" width="16" height="20" rx="2.5"></rect>
+                <line x1="8" y1="6" x2="16" y2="6"></line>
+                <line x1="8" y1="10" x2="8.01" y2="10"></line>
+                <line x1="12" y1="10" x2="12.01" y2="10"></line>
+                <line x1="16" y1="10" x2="16.01" y2="10"></line>
+                <line x1="8" y1="14" x2="8.01" y2="14"></line>
+                <line x1="12" y1="14" x2="12.01" y2="14"></line>
+                <line x1="16" y1="14" x2="16.01" y2="14"></line>
+                <line x1="8" y1="18" x2="8.01" y2="18"></line>
+                <line x1="12" y1="18" x2="16" y2="18"></line>
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -333,6 +373,60 @@
           <button type="submit" class="btn btn-primary flex-1">更新する</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Calculator Modal (Bottom Sheet on Mobile) -->
+  <div class="modal-overlay calc-overlay hidden" id="calcModal" role="dialog" aria-modal="true" aria-labelledby="calcModalTitle">
+    <div class="modal-sheet calc-sheet">
+      <div class="modal-header">
+        <h2 class="modal-title" id="calcModalTitle">金額を計算</h2>
+        <button type="button" class="icon-btn" id="closeCalcModalBtn" aria-label="電卓を閉じる">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="calc-body">
+        <div class="calc-display" aria-live="polite">
+          <div class="calc-expression" id="calcExpression">&nbsp;</div>
+          <div class="calc-result" id="calcDisplay">0</div>
+          <div class="calc-hint" id="calcHint"></div>
+        </div>
+
+        <div class="calc-keypad" id="calcKeypad">
+          <button type="button" class="calc-key calc-key-util" data-calc-action="clear">C</button>
+          <button type="button" class="calc-key calc-key-util" data-calc-action="backspace" aria-label="1文字削除">⌫</button>
+          <button type="button" class="calc-key calc-key-op" data-calc-op="/" aria-label="割る">÷</button>
+          <button type="button" class="calc-key calc-key-op" data-calc-op="*" aria-label="掛ける">×</button>
+
+          <button type="button" class="calc-key" data-calc-num="7">7</button>
+          <button type="button" class="calc-key" data-calc-num="8">8</button>
+          <button type="button" class="calc-key" data-calc-num="9">9</button>
+          <button type="button" class="calc-key calc-key-op" data-calc-op="-" aria-label="引く">−</button>
+
+          <button type="button" class="calc-key" data-calc-num="4">4</button>
+          <button type="button" class="calc-key" data-calc-num="5">5</button>
+          <button type="button" class="calc-key" data-calc-num="6">6</button>
+          <button type="button" class="calc-key calc-key-op" data-calc-op="+" aria-label="足す">＋</button>
+
+          <button type="button" class="calc-key" data-calc-num="1">1</button>
+          <button type="button" class="calc-key" data-calc-num="2">2</button>
+          <button type="button" class="calc-key" data-calc-num="3">3</button>
+          <button type="button" class="calc-key calc-key-eq" data-calc-action="equals" aria-label="計算実行">＝</button>
+
+          <button type="button" class="calc-key" data-calc-num="0">0</button>
+          <button type="button" class="calc-key" data-calc-num="00">00</button>
+          <button type="button" class="calc-key" data-calc-action="decimal" aria-label="小数点">.</button>
+        </div>
+
+        <div class="calc-footer">
+          <button type="button" class="btn btn-subtle" id="cancelCalcBtn">キャンセル</button>
+          <button type="button" class="btn btn-primary flex-1" id="applyCalcBtn">金額を反映</button>
+        </div>
+      </div>
     </div>
   </div>
 

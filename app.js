@@ -53,6 +53,13 @@
     selectedCategoryFilter: null,
     selectedNewCategoryColor: COLOR_PALETTE[0],
     confirmCallback: null,
+    calc: {
+      targetInput: null,
+      expression: '0',
+      lastFormula: '',
+      justEvaluated: false,
+      errorMessage: '',
+    },
   };
 
   // Cached DOM elements
@@ -88,6 +95,7 @@
     // Input view
     dom.expenseForm = document.getElementById('expenseForm');
     dom.inputAmount = document.getElementById('inputAmount');
+    dom.openInputCalcBtn = document.getElementById('openInputCalcBtn');
     dom.inputDate = document.getElementById('inputDate');
     dom.inputCategoryChips = document.getElementById('inputCategoryChips');
     dom.inputCategory = document.getElementById('inputCategory');
@@ -115,6 +123,7 @@
     dom.editExpenseForm = document.getElementById('editExpenseForm');
     dom.editId = document.getElementById('editId');
     dom.editAmount = document.getElementById('editAmount');
+    dom.openEditCalcBtn = document.getElementById('openEditCalcBtn');
     dom.editDate = document.getElementById('editDate');
     dom.editCategoryChips = document.getElementById('editCategoryChips');
     dom.editCategory = document.getElementById('editCategory');
@@ -123,6 +132,16 @@
     dom.editStoreSuggestions = document.getElementById('editStoreSuggestions');
     dom.editMemo = document.getElementById('editMemo');
     dom.deleteExpenseBtn = document.getElementById('deleteExpenseBtn');
+
+    // Calculator modal
+    dom.calcModal = document.getElementById('calcModal');
+    dom.closeCalcModalBtn = document.getElementById('closeCalcModalBtn');
+    dom.calcExpression = document.getElementById('calcExpression');
+    dom.calcDisplay = document.getElementById('calcDisplay');
+    dom.calcHint = document.getElementById('calcHint');
+    dom.calcKeypad = document.getElementById('calcKeypad');
+    dom.cancelCalcBtn = document.getElementById('cancelCalcBtn');
+    dom.applyCalcBtn = document.getElementById('applyCalcBtn');
 
     // Confirm modal
     dom.confirmModal = document.getElementById('confirmModal');
@@ -755,6 +774,371 @@
     return { updateClearButton, hideSuggestions };
   }
 
+  // ---------- Calculator ----------
+
+  const CALC_OP_SYMBOLS = {
+    '+': '＋',
+    '-': '−',
+    '*': '×',
+    '/': '÷',
+  };
+
+  function isCalcOperator(ch) {
+    return ch === '+' || ch === '-' || ch === '*' || ch === '/';
+  }
+
+  function formatCalcNumberToken(token) {
+    if (!token) return '';
+    const isNegative = token.startsWith('-');
+    const unsigned = isNegative ? token.slice(1) : token;
+    const dotIndex = unsigned.indexOf('.');
+    const intPart = dotIndex === -1 ? unsigned : unsigned.slice(0, dotIndex);
+    const decPart = dotIndex === -1 ? '' : unsigned.slice(dotIndex);
+    const formattedInt = intPart ? Number(intPart).toLocaleString('ja-JP') : '0';
+    return `${isNegative ? '-' : ''}${formattedInt}${decPart}`;
+  }
+
+  function formatCalcExpression(expr) {
+    if (!expr) return '0';
+    const parts = [];
+    let i = 0;
+    while (i < expr.length) {
+      const ch = expr[i];
+      if (isCalcOperator(ch) && !(ch === '-' && i === 0)) {
+        parts.push(` ${CALC_OP_SYMBOLS[ch]} `);
+        i += 1;
+      } else {
+        let num = '';
+        if (ch === '-' && i === 0) {
+          num += '-';
+          i += 1;
+        }
+        while (i < expr.length && !isCalcOperator(expr[i])) {
+          num += expr[i];
+          i += 1;
+        }
+        parts.push(formatCalcNumberToken(num));
+      }
+    }
+    return parts.join('');
+  }
+
+  function getCurrentCalcNumberToken(expr) {
+    if (!expr) return '';
+    let lastOpIdx = -1;
+    for (let i = 1; i < expr.length; i += 1) {
+      if (isCalcOperator(expr[i])) lastOpIdx = i;
+    }
+    return expr.slice(lastOpIdx + 1);
+  }
+
+  function evaluateCalcExpression(rawExpr) {
+    let expr = String(rawExpr || '').trim();
+    while (expr.length > 0 && isCalcOperator(expr[expr.length - 1])) {
+      expr = expr.slice(0, -1);
+    }
+    if (!expr || expr === '-') {
+      return { ok: true, value: 0 };
+    }
+
+    const tokens = [];
+    let i = 0;
+    while (i < expr.length) {
+      const ch = expr[i];
+      if (isCalcOperator(ch) && !(ch === '-' && tokens.length === 0)) {
+        tokens.push(ch);
+        i += 1;
+      } else {
+        let numStr = '';
+        if (ch === '-' && tokens.length === 0) {
+          numStr += '-';
+          i += 1;
+        }
+        while (i < expr.length && !isCalcOperator(expr[i])) {
+          numStr += expr[i];
+          i += 1;
+        }
+        const num = Number(numStr);
+        if (!Number.isFinite(num)) {
+          return { ok: false, error: '計算エラー' };
+        }
+        tokens.push(num);
+      }
+    }
+
+    if (tokens.length === 0 || typeof tokens[0] !== 'number') {
+      return { ok: false, error: '計算エラー' };
+    }
+
+    // First pass: * and /
+    const addSubTokens = [tokens[0]];
+    for (let idx = 1; idx < tokens.length; idx += 2) {
+      const op = tokens[idx];
+      const nextNum = tokens[idx + 1];
+      if (typeof nextNum !== 'number') break;
+
+      if (op === '*' || op === '/') {
+        const prevNum = addSubTokens.pop();
+        if (op === '/' && nextNum === 0) {
+          return { ok: false, error: '0で割ることはできません' };
+        }
+        const computed = op === '*' ? prevNum * nextNum : prevNum / nextNum;
+        if (!Number.isFinite(computed)) {
+          return { ok: false, error: '計算エラー' };
+        }
+        addSubTokens.push(computed);
+      } else {
+        addSubTokens.push(op, nextNum);
+      }
+    }
+
+    // Second pass: + and -
+    let total = addSubTokens[0];
+    for (let idx = 1; idx < addSubTokens.length; idx += 2) {
+      const op = addSubTokens[idx];
+      const nextNum = addSubTokens[idx + 1];
+      if (typeof nextNum !== 'number') break;
+      total = op === '+' ? total + nextNum : total - nextNum;
+    }
+
+    if (!Number.isFinite(total)) {
+      return { ok: false, error: '計算エラー' };
+    }
+
+    const cleaned = Math.abs(total) < 1e-12 ? 0 : Number(total.toPrecision(12));
+    if (!Number.isFinite(cleaned) || Math.abs(cleaned) > 999999999999) {
+      return { ok: false, error: '桁数が大きすぎます' };
+    }
+
+    return { ok: true, value: cleaned };
+  }
+
+  function renderCalcDisplay() {
+    const { expression, lastFormula, errorMessage } = state.calc;
+
+    dom.calcDisplay.classList.remove('is-error', 'is-compact', 'is-xs');
+
+    if (errorMessage) {
+      dom.calcExpression.textContent = lastFormula || '\u00A0';
+      dom.calcDisplay.textContent = errorMessage;
+      dom.calcDisplay.classList.add('is-error');
+      dom.calcHint.textContent = '';
+      dom.applyCalcBtn.textContent = '金額を反映';
+      return;
+    }
+
+    const formattedMain = formatCalcExpression(expression);
+    dom.calcExpression.textContent = lastFormula || '\u00A0';
+    dom.calcDisplay.textContent = formattedMain;
+
+    if (formattedMain.length > 20) {
+      dom.calcDisplay.classList.add('is-xs');
+    } else if (formattedMain.length > 12) {
+      dom.calcDisplay.classList.add('is-compact');
+    }
+
+    const hasOperator = /[0-9.][+\-*/]/.test(expression);
+    const evalResult = evaluateCalcExpression(expression);
+
+    if (!evalResult.ok) {
+      dom.calcHint.textContent = evalResult.error;
+      dom.applyCalcBtn.textContent = '金額を反映';
+      return;
+    }
+
+    const val = evalResult.value;
+    const rounded = Math.round(val);
+    const hasDecimal = !Number.isInteger(val);
+    const formattedVal = val.toLocaleString('ja-JP', { maximumFractionDigits: 8 });
+
+    if (rounded < 0) {
+      dom.calcHint.textContent = hasOperator
+        ? `＝ ${formattedVal}（0円以上の金額にしてください）`
+        : '0円以上の金額にしてください';
+    } else if (hasOperator) {
+      dom.calcHint.textContent = hasDecimal
+        ? `＝ ${formattedVal}（反映時は四捨五入 → ${formatYen(rounded)}）`
+        : `＝ ${formattedVal}`;
+    } else if (hasDecimal) {
+      dom.calcHint.textContent = `反映時は四捨五入されます（${formatYen(rounded)}）`;
+    } else {
+      dom.calcHint.textContent = '';
+    }
+
+    dom.applyCalcBtn.textContent = rounded > 0 ? `${formatYen(rounded)} を反映` : '金額を反映';
+  }
+
+  function openCalculator(targetInputEl) {
+    if (!targetInputEl) return;
+    // Blur active text input so smartphone virtual keyboard hides cleanly
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+
+    const initialAmount = parseAmount(targetInputEl.value);
+    state.calc.targetInput = targetInputEl;
+    state.calc.expression = initialAmount > 0 ? String(initialAmount) : '0';
+    state.calc.lastFormula = '';
+    state.calc.justEvaluated = false;
+    state.calc.errorMessage = '';
+
+    renderCalcDisplay();
+    dom.calcModal.classList.remove('hidden');
+  }
+
+  function closeCalculator() {
+    dom.calcModal.classList.add('hidden');
+    state.calc.targetInput = null;
+  }
+
+  function calcClear() {
+    state.calc.expression = '0';
+    state.calc.lastFormula = '';
+    state.calc.justEvaluated = false;
+    state.calc.errorMessage = '';
+    renderCalcDisplay();
+  }
+
+  function calcInputNumber(numStr) {
+    if (state.calc.errorMessage || state.calc.justEvaluated) {
+      state.calc.expression = '0';
+      state.calc.lastFormula = '';
+      state.calc.justEvaluated = false;
+      state.calc.errorMessage = '';
+    }
+
+    if (state.calc.expression.length >= 44) return;
+
+    const currentToken = getCurrentCalcNumberToken(state.calc.expression);
+    if (currentToken === '' && numStr === '00') {
+      state.calc.expression += '0';
+    } else if (currentToken === '0') {
+      if (numStr === '0' || numStr === '00') return;
+      state.calc.expression = state.calc.expression.slice(0, -1) + numStr;
+    } else if (currentToken === '-0') {
+      if (numStr === '0' || numStr === '00') return;
+      state.calc.expression = state.calc.expression.slice(0, -1) + numStr;
+    } else {
+      state.calc.expression += numStr;
+    }
+    renderCalcDisplay();
+  }
+
+  function calcInputDecimal() {
+    if (state.calc.errorMessage || state.calc.justEvaluated) {
+      state.calc.expression = '0.';
+      state.calc.lastFormula = '';
+      state.calc.justEvaluated = false;
+      state.calc.errorMessage = '';
+      renderCalcDisplay();
+      return;
+    }
+
+    const expr = state.calc.expression;
+    if (expr.length >= 44) return;
+
+    const lastChar = expr[expr.length - 1];
+    if (isCalcOperator(lastChar)) {
+      state.calc.expression += '0.';
+    } else {
+      const currentToken = getCurrentCalcNumberToken(expr);
+      if (currentToken.includes('.')) return;
+      state.calc.expression += '.';
+    }
+    renderCalcDisplay();
+  }
+
+  function calcInputOperator(op) {
+    if (state.calc.errorMessage) {
+      state.calc.expression = '0';
+      state.calc.errorMessage = '';
+    }
+    state.calc.justEvaluated = false;
+    state.calc.lastFormula = '';
+
+    let expr = state.calc.expression;
+    if (!expr || expr === '-') {
+      expr = '0';
+    }
+    if (expr.endsWith('.')) {
+      expr = expr.slice(0, -1);
+    }
+
+    const lastChar = expr[expr.length - 1];
+    if (isCalcOperator(lastChar)) {
+      expr = expr.slice(0, -1) + op;
+    } else if (expr.length < 44) {
+      expr += op;
+    }
+
+    state.calc.expression = expr;
+    renderCalcDisplay();
+  }
+
+  function calcBackspace() {
+    if (state.calc.errorMessage) {
+      calcClear();
+      return;
+    }
+    state.calc.justEvaluated = false;
+    state.calc.lastFormula = '';
+
+    const next = state.calc.expression.slice(0, -1);
+    state.calc.expression = !next || next === '-' ? '0' : next;
+    renderCalcDisplay();
+  }
+
+  function calcEquals() {
+    if (state.calc.errorMessage) return;
+
+    const rawExpr = state.calc.expression;
+    const formattedFormula = formatCalcExpression(rawExpr);
+    const res = evaluateCalcExpression(rawExpr);
+
+    if (!res.ok) {
+      state.calc.lastFormula = formattedFormula;
+      state.calc.errorMessage = res.error;
+      state.calc.justEvaluated = true;
+      renderCalcDisplay();
+      return;
+    }
+
+    const valueStr = Number.isInteger(res.value)
+      ? String(res.value)
+      : res.value.toFixed(6).replace(/\.?0+$/, '');
+    state.calc.lastFormula = `${formattedFormula} =`;
+    state.calc.expression = valueStr === '-0' ? '0' : valueStr;
+    state.calc.justEvaluated = true;
+    state.calc.errorMessage = '';
+    renderCalcDisplay();
+  }
+
+  function applyCalcResult() {
+    if (state.calc.errorMessage) {
+      showToast(state.calc.errorMessage);
+      return;
+    }
+
+    const res = evaluateCalcExpression(state.calc.expression);
+    if (!res.ok) {
+      state.calc.errorMessage = res.error;
+      renderCalcDisplay();
+      showToast(res.error);
+      return;
+    }
+
+    const rounded = Math.round(res.value);
+    if (rounded < 0) {
+      showToast('0円以上の計算結果を反映してください');
+      return;
+    }
+
+    if (state.calc.targetInput) {
+      state.calc.targetInput.value = rounded > 0 ? String(rounded) : '';
+    }
+    closeCalculator();
+  }
+
   // ---------- Expense CRUD ----------
 
   function handleAddExpense(e) {
@@ -1241,6 +1625,16 @@
       if (e.target === dom.editModal) closeEditModal();
     });
 
+    // Calculator modal
+    dom.calcModal = document.getElementById('calcModal');
+    dom.closeCalcModalBtn = document.getElementById('closeCalcModalBtn');
+    dom.calcExpression = document.getElementById('calcExpression');
+    dom.calcDisplay = document.getElementById('calcDisplay');
+    dom.calcHint = document.getElementById('calcHint');
+    dom.calcKeypad = document.getElementById('calcKeypad');
+    dom.cancelCalcBtn = document.getElementById('cancelCalcBtn');
+    dom.applyCalcBtn = document.getElementById('applyCalcBtn');
+
     // Confirm modal
     dom.confirmCancelBtn.addEventListener('click', closeConfirm);
     dom.confirmModal.addEventListener('click', (e) => {
@@ -1252,8 +1646,61 @@
       if (typeof cb === 'function') cb();
     });
 
-    // Global Escape key
+    // Calculator triggers & modal events
+    dom.openInputCalcBtn.addEventListener('click', () => openCalculator(dom.inputAmount));
+    dom.openEditCalcBtn.addEventListener('click', () => openCalculator(dom.editAmount));
+    dom.closeCalcModalBtn.addEventListener('click', closeCalculator);
+    dom.cancelCalcBtn.addEventListener('click', closeCalculator);
+    dom.applyCalcBtn.addEventListener('click', applyCalcResult);
+    dom.calcModal.addEventListener('click', (e) => {
+      if (e.target === dom.calcModal) closeCalculator();
+    });
+    dom.calcKeypad.addEventListener('click', (e) => {
+      const btn = e.target.closest('.calc-key');
+      if (!btn) return;
+      if (btn.dataset.calcNum !== undefined) {
+        calcInputNumber(btn.dataset.calcNum);
+      } else if (btn.dataset.calcOp !== undefined) {
+        calcInputOperator(btn.dataset.calcOp);
+      } else if (btn.dataset.calcAction === 'decimal') {
+        calcInputDecimal();
+      } else if (btn.dataset.calcAction === 'clear') {
+        calcClear();
+      } else if (btn.dataset.calcAction === 'backspace') {
+        calcBackspace();
+      } else if (btn.dataset.calcAction === 'equals') {
+        calcEquals();
+      }
+    });
+
+    // Global keyboard support (Escape & Calculator keys)
     document.addEventListener('keydown', (e) => {
+      if (!dom.calcModal.classList.contains('hidden')) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeCalculator();
+        } else if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          calcInputNumber(e.key);
+        } else if (e.key === '.') {
+          e.preventDefault();
+          calcInputDecimal();
+        } else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') {
+          e.preventDefault();
+          calcInputOperator(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          calcBackspace();
+        } else if (e.key === 'Enter' || e.key === '=') {
+          e.preventDefault();
+          calcEquals();
+        } else if (e.key === 'Delete' || e.key === 'c' || e.key === 'C') {
+          e.preventDefault();
+          calcClear();
+        }
+        return;
+      }
+
       if (e.key !== 'Escape') return;
       if (!dom.confirmModal.classList.contains('hidden')) {
         closeConfirm();
